@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#070b18">
+<title>ALIENVERSE — First Contact</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--cyan:#54f4ed;--violet:#a78bfa;--panel:rgba(7,14,32,.84)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050814;color:#effaff;font-family:Inter,system-ui,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+.hud{position:fixed;inset:0;pointer-events:none;padding:14px;display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.brand,.stats,.mission,.notice{background:var(--panel);border:1px solid #28405b;border-radius:14px;backdrop-filter:blur(12px);box-shadow:0 8px 30px #0006}
+.brand{padding:10px 13px}.brand strong{letter-spacing:.18em;color:var(--cyan);font-size:15px}.brand small{display:block;color:#a9c6d7;font-size:10px;letter-spacing:.14em;margin-top:3px}
+.stats{padding:9px 12px;display:flex;gap:14px;font-size:12px}.stats b{color:var(--cyan);display:block;font-size:17px}
+.bottom{display:flex;justify-content:space-between;align-items:end;gap:12px}
+.mission{padding:12px 14px;max-width:330px;font-size:12px;line-height:1.45}.mission strong{color:var(--violet);letter-spacing:.08em}
+.controls{pointer-events:auto;display:flex;gap:8px;align-items:end}
+.pad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,43px);gap:4px}
+.ctrl{border:1px solid #4a6b83;background:#10233dcc;color:white;border-radius:12px;font-size:18px;touch-action:none}
+.ctrl:active,.ctrl.active{background:#176b79}
+.actions{display:flex;flex-direction:column;gap:6px}.actions button{width:58px;height:43px;font-size:11px}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(ellipse at center,#121d39dd,#030611f2);z-index:5}
+.card{max-width:490px;width:100%;padding:25px;border:1px solid #3a6177;border-radius:22px;background:linear-gradient(145deg,#101b35f5,#080d1df5);box-shadow:0 20px 80px #000b}
+h1{margin:0;color:var(--cyan);letter-spacing:.16em;font-size:clamp(27px,7vw,42px)}.tag{color:#b9a7ff;letter-spacing:.2em;font-size:10px;margin:8px 0 18px}
+p{color:#c4d5e4;line-height:1.55;font-size:14px}.primary{border:0;border-radius:12px;padding:14px 20px;background:linear-gradient(90deg,#13aeb5,#7562d8);color:white;font-weight:800;letter-spacing:.08em;width:100%;margin-top:12px}
+.note{font-size:11px;color:#8ea8ba}.notice{position:fixed;top:80px;left:50%;transform:translateX(-50%);padding:9px 13px;font-size:12px;display:none;z-index:3}
+@media(max-width:600px){.hud{padding:9px}.brand{padding:8px}.stats{gap:8px;padding:7px 9px}.stats b{font-size:14px}.mission{max-width:190px;font-size:10px;padding:9px}.pad{grid-template-columns:repeat(3,39px);grid-template-rows:repeat(2,38px)}.ctrl{font-size:15px}.actions button{width:48px;height:38px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div class="hud">
+ <div class="top">
+  <div class="brand"><strong>ALIENVERSE</strong><small>SECTOR 01 · FIRST CONTACT</small></div>
+  <div class="stats"><div>CRYSTALS<b id="score">0 / 5</b></div><div>TIME<b id="time">90</b></div><div>SHIELD<b id="shield">100%</b></div></div>
+ </div>
+ <div class="bottom">
+  <div class="mission"><strong>MISSION: CRYSTAL RECOVERY</strong><br>Collect 5 energy crystals. Avoid the hostile sentinel drones. Reach the extraction beacon.</div>
+  <div class="controls">
+   <div class="pad">
+    <span></span><button class="ctrl" data-key="forward">▲</button><span></span>
+    <button class="ctrl" data-key="left">◀</button><button class="ctrl" data-key="back">▼</button><button class="ctrl" data-key="right">▶</button>
+   </div>
+   <div class="actions"><button class="ctrl" id="jump">JUMP</button><button class="ctrl" id="pulse">PULSE</button></div>
+  </div>
+ </div>
+</div>
+<div id="notice" class="notice"></div>
+<div id="overlay"><div class="card">
+ <h1>ALIENVERSE</h1><div class="tag">EXPLORE · SURVIVE · CONQUER</div>
+ <p><b>WELCOME, EXPLORER.</b><br>Your pod has landed on Planet X. Recover five energy crystals, avoid sentinel drones and reach the extraction beacon before your oxygen timer expires.</p>
+ <p class="note">Prototype build · Sector 01: Planet X · Training credits only. No deposits, cash prizes or withdrawals are enabled.</p>
+ <button class="primary" id="start">START EXPLORATION</button>
+ <p class="note">Desktop: WASD / arrow keys to move, Space to jump, E for pulse. Mobile: use the on-screen controls.</p>
+ </div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const mount=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x050817); scene.fog=new THREE.Fog(0x050817,18,62);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,120);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9adfff,0x21152e,1.7));
+const keyLight=new THREE.DirectionalLight(0xb5f5ff,2.2);keyLight.position.set(-8,15,7);keyLight.castShadow=true;scene.add(keyLight);
+const rim=new THREE.PointLight(0x9b54ff,35,35);rim.position.set(7,5,-9);scene.add(rim);
+const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),mat(0x263044));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(100,50,0x31536b,0x24384d);grid.position.y=.015;scene.add(grid);
+const player=new THREE.Group();scene.add(player);
+const suit=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.75,5,10),mat(0x9bb6c7,.5,.45));suit.position.y=.85;suit.castShadow=true;player.add(suit);
+const visor=new THREE.Mesh(new THREE.SphereGeometry(.29,16,12),new THREE.MeshStandardMaterial({color:0x47e9ef,emissive:0x087e91,emissiveIntensity:1.2,metalness:.6,roughness:.15}));visor.scale.set(1,.72,.5);visor.position.set(0,1.25,-.27);player.add(visor);
+const pack=new THREE.Mesh(new THREE.BoxGeometry(.42,.55,.22),mat(0x6d4aa7,.4,.6));pack.position.set(0,.8,.42);player.add(pack);
+const obstacles=[];
+function rock(x,z,s=1){const m=new THREE.Mesh(new THREE.DodecahedronGeometry(s,0),mat(0x4b5266));m.position.set(x,s*.65,z);m.scale.set(1,.8,1);m.castShadow=true;m.receiveShadow=true;scene.add(m);obstacles.push({x,z,r:s*.85});}
+[[-5,-5,1.4],[4,-7,1.1],[-7,3,1.5],[7,5,1.4],[1,8,1],[-2,-11,1.2],[10,-2,1.3],[-11,-4,1.1]].forEach(v=>rock(...v));
+for(let i=0;i<75;i++){let a=Math.random()*Math.PI*2,d=14+Math.random()*34;let star=new THREE.Mesh(new THREE.SphereGeometry(.035+Math.random()*.04,6,6),new THREE.MeshBasicMaterial({color:0x9beeff}));star.position.set(Math.cos(a)*d,.4+Math.random()*12,Math.sin(a)*d);scene.add(star);}
+const crystals=[];const crystalGeo=new THREE.OctahedronGeometry(.48);
+for(let i=0;i<5;i++){let a=i*1.22+.4,d=5+(i%2)*3;let c=new THREE.Mesh(crystalGeo,new THREE.MeshStandardMaterial({color:0x42f4e7,emissive:0x079d9c,emissiveIntensity:1.5,metalness:.5,roughness:.18}));c.position.set(Math.cos(a)*d,.85,Math.sin(a)*d);c.castShadow=true;scene.add(c);crystals.push(c);let glow=new THREE.PointLight(0x27e9e2,4,4);glow.position.copy(c.position);scene.add(glow);}
+const beacon=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.15,24),new THREE.MeshStandardMaterial({color:0x8b5cf6,emissive:0x5426b5,emissiveIntensity:1.5}));beacon.position.set(0,.1,-13);scene.add(beacon);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(1.1,.07,8,32),new THREE.MeshBasicMaterial({color:0x9f7bff}));ring.rotation.x=Math.PI/2;ring.position.set(0,.2,-13);scene.add(ring);
+const drones=[];
+for(let i=0;i<3;i++){let g=new THREE.Group();let body=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),mat(0x8d355e,.35,.5));body.scale.set(1,.65,1);g.add(body);let eye=new THREE.Mesh(new THREE.SphereGeometry(.15,12,8),new THREE.MeshBasicMaterial({color:0xff426f}));eye.position.set(0,.05,-.42);g.add(eye);g.position.set((i-1)*6,1.1,-4-i*3);scene.add(g);drones.push({g,baseX:g.position.x,phase:i*2});}
+const keys={};document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.classList.add('active')});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{keys[k]=false;b.classList.remove('active')}));});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')jump()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function jump(){if(!running)return;vy=5.5}
+document.querySelector('#jump').onclick=jump;
+let pulseReady=0;document.querySelector('#pulse').onclick=()=>{if(!running)return; pulseReady=2;drones.forEach(d=>{if(d.g.position.distanceTo(player.position)<5)d.g.position.x+=Math.sign(d.g.position.x-player.position.x)*5});show('PULSE WAVE ACTIVATED');};
+let score=0,time=90,shield=100,vy=0,running=false,ended=false,last=performance.now(),elapsed=0;
+const ui={score:document.querySelector('#score'),time:document.querySelector('#time'),shield:document.querySelector('#shield')};
+function show(t){let n=document.querySelector('#notice');n.textContent=t;n.style.display='block';clearTimeout(show.t);show.t=setTimeout(()=>n.style.display='none',1800)}
+function finish(win){running=false;ended=true;document.querySelector('#overlay').style.display='flex';document.querySelector('.card').innerHTML=`<h1>${win?'MISSION COMPLETE':'MISSION FAILED'}</h1><div class="tag">${win?'PLANET X · EXTRACTION SUCCESSFUL':'PLANET X · SIGNAL LOST'}</div><p>${win?'You recovered all five crystals and reached the extraction beacon.':'Your training run has ended. Return to base and try again.'}</p><p><b>TRAINING SCORE: ${score*100+Math.max(0,time)*2}</b></p><p class="note">These are demonstration points only. No real-money rewards or withdrawals are active in this prototype.</p><button class="primary" id="again">PLAY AGAIN</button>`;document.querySelector('#again').onclick=reset;}
+function reset(){score=0;time=90;shield=100;player.position.set(0,0,0);crystals.forEach(c=>c.visible=true);drones.forEach((d,i)=>d.g.position.set(d.baseX,1.1,-4-i*3));ui.score.textContent='0 / 5';ui.time.textContent='90';ui.shield.textContent='100%';document.querySelector('#overlay').style.display='none';running=true;ended=false;last=performance.now();}
+document.querySelector('#start').onclick=()=>{if(window.Telegram?.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand();}reset();};
+function update(dt,now){if(!running)return;elapsed+=dt;time-=dt;if(time<=0||shield<=0){finish(false);return}
+ let f=0,s=0; if(keys.forward||keys.w||keys.arrowup)f=1;if(keys.back||keys.s||keys.arrowdown)f=-1;if(keys.left||keys.a||keys.arrowleft)s=-1;if(keys.right||keys.d||keys.arrowright)s=1;
+ const speed=5;player.position.x+=s*speed*dt;player.position.z-=f*speed*dt;player.position.x=THREE.MathUtils.clamp(player.position.x,-17,17);player.position.z=THREE.MathUtils.clamp(player.position.z,-17,17);
+ vy-=12*dt;player.position.y=Math.max(0,player.position.y+vy*dt);if(player.position.y===0)vy=0;
+ for(const o of obstacles){let dx=player.position.x-o.x,dz=player.position.z-o.z;if(Math.hypot(dx,dz)<o.r+.48){player.position.x+=Math.sign(dx||1)*speed*dt*1.5;player.position.z+=Math.sign(dz||1)*speed*dt*1.5;}}
+ player.rotation.y=Math.atan2(s,-f||-.001);
+ crystals.forEach(c=>{if(!c.visible)return;c.rotation.y+=dt*1.4;c.rotation.x+=dt*.6;if(c.position.distanceTo(player.position.clone().setY(.8))<1.25){c.visible=false;score++;ui.score.textContent=score+' / 5';show('ENERGY CRYSTAL RECOVERED');}});
+ drones.forEach((d,i)=>{d.g.position.x=d.baseX+Math.sin(now*.001+d.phase)*2.4;d.g.position.z+=Math.cos(now*.0007+d.phase)*dt*.8;d.g.lookAt(player.position.x,1,player.position.z);if(d.g.position.distanceTo(player.position.clone().setY(1))<1.15){shield=Math.max(0,shield-22*dt);ui.shield.textContent=Math.round(shield)+'%';}});
+ if(score>=5&&Math.hypot(player.position.x,player.position.z+13)<1.8)finish(true);
+ ui.time.textContent=Math.ceil(time);
+}
+function loop(now){requestAnimationFrame(loop);let dt=Math.min((now-last)/1000,.04);last=now;update(dt,now);
+ const target=new THREE.Vector3(player.position.x,player.position.y+2.1,player.position.z+6.8);camera.position.lerp(target,.09);camera.lookAt(player.position.x,player.position.y+.7,player.position.z-1.8);
+ ring.rotation.z+=.01;renderer.render(scene,camera);}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body></html>
